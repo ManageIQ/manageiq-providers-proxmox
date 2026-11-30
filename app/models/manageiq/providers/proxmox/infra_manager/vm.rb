@@ -1,4 +1,5 @@
 class ManageIQ::Providers::Proxmox::InfraManager::Vm < ManageIQ::Providers::InfraManager::Vm
+  supports :capture
   include Operations
   include Reconfigure
   include RemoteConsole
@@ -16,5 +17,9 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm < ManageIQ::Providers::Infr
 
   def vm_path
     "/nodes/#{host.ems_ref}/qemu/#{ems_ref}"
+  end
+
+  def rrd_path
+    "#{vm_path}/rrddata"
   end
 end
