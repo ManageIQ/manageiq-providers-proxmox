@@ -8,7 +8,7 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm < ManageIQ::Providers::Infr
   include Reconfigure
   include RemoteConsole
 
-  supports :logs do
+  supports :fetch_logs do
     if !ext_management_system
       _("The VM is not connected to a Provider")
     elsif power_state != "on"
@@ -31,7 +31,7 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm < ManageIQ::Providers::Infr
     "/nodes/#{host.ems_ref}/qemu/#{ems_ref}"
   end
 
-  def fetch_live_logs(lines = 200)
+  def fetch_logs(lines = 200)
     ems = ext_management_system
     raise "VM is not associated with a provider" unless ems
 
