@@ -31,7 +31,8 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm < ManageIQ::Providers::Infr
     "/nodes/#{host.ems_ref}/qemu/#{ems_ref}"
   end
 
-  def fetch_logs(lines = 200)
+  def fetch_logs(options = {})
+    lines = options.kind_of?(Hash) ? (options[:lines] || options["lines"] || 200) : options
     ems = ext_management_system
     raise "VM is not associated with a provider" unless ems
 
