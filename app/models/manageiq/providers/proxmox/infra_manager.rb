@@ -3,6 +3,7 @@ class ManageIQ::Providers::Proxmox::InfraManager < ManageIQ::Providers::InfraMan
   supports :create
   supports :refresh_ems
   supports :provisioning
+  supports :metrics
 
   def self.catalog_types
     {"proxmox" => N_("Proxmox VE")}
