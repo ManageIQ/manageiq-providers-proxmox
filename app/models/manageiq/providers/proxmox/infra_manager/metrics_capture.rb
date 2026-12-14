@@ -47,8 +47,8 @@ class ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture < ManageIQ::Pro
     }
   }.freeze
 
-  def perf_capture_data(start_time, end_time)
-    response = fetch_rrd_data
+  def perf_capture_data(target, start_time, end_time)
+    response = fetch_rrd_data(target)
     counter_id_ts = Hash.new { |h, k| h[k] = {} }
     return if response.nil?
 
@@ -62,7 +62,7 @@ class ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture < ManageIQ::Pro
       next if ts < start_time || ts > end_time
 
       ts = ts.iso8601
-      rrd_field(field).compact.each do |counter_key, value|
+      rrd_field(target, field).compact.each do |counter_key, value|
         counter_id_ts[ts][counter_key] = value.round(4)
       end
     end
@@ -82,12 +82,11 @@ class ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture < ManageIQ::Pro
     begin
       counters_by_id = {}
       values_by_id = {}
-      targets.each do |capture_target|
-        @perf_target = capture_target
-        next if (counters, counter_values_by_ts = perf_capture_data(start_time, end_time)).nil?
+      targets.each do |target|
+        next if (counters, counter_values_by_ts = perf_capture_data(target, start_time, end_time)).nil?
 
-        counters_by_id[capture_target.ems_ref] = counters
-        values_by_id[capture_target.ems_ref] = counter_values_by_ts
+        counters_by_id[target.ems_ref] = counters
+        values_by_id[target.ems_ref] = counter_values_by_ts
       end
       [counters_by_id, values_by_id]
     rescue StandardError => err
@@ -95,23 +94,21 @@ class ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture < ManageIQ::Pro
       _log.error("#{log_header}   Timings at time of error: #{Benchmark.current_realtime.inspect}")
       _log.log_backtrace(err)
       raise
-    ensure
-      @perf_target = nil
     end
   end
 
-  def fetch_rrd_data
-    @perf_target.with_provider_connection do |connection|
-      connection.request(:get, @perf_target.rrd_path, {:timeframe => "hour", :cf => "AVERAGE"})
+  def fetch_rrd_data(target)
+    target.with_provider_connection do |connection|
+      connection.request(:get, target.rrd_path, {:timeframe => "hour", :cf => "AVERAGE"})
     end
   end
 
   private
 
-  def rrd_field(field)
+  def rrd_field(target, field)
     {
       "cpu_usage_rate_average"       => numeric(field["cpu"])&.*(100.0),
-      "mem_usage_absolute_average"   => memory_absolute_for_target(field),
+      "mem_usage_absolute_average"   => memory_absolute_for_target(target, field),
       "disk_usage_rate_average"      => (diskread = numeric(field["diskread"])
                                          diskwrite = numeric(field["diskwrite"])
                                          ((diskread || 0) + (diskwrite || 0)) / 1024.0 if diskread || diskwrite),
@@ -128,14 +125,14 @@ class ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture < ManageIQ::Pro
     nil
   end
 
-  def memory_absolute_for_target(field)
-    used, total = case @perf_target
+  def memory_absolute_for_target(target, field)
+    used, total = case target
                   when ManageIQ::Providers::Proxmox::InfraManager::Host
                     [numeric(field["memused"]), numeric(field["memtotal"])]
                   when ManageIQ::Providers::Proxmox::InfraManager::Vm
                     [numeric(field["mem"]), numeric(field["maxmem"])]
                   else
-                    raise ArgumentError, "Unsupported metrics target: #{@perf_target.class}"
+                    raise ArgumentError, "Unsupported metrics target: #{target.class}"
                   end
     return if used.nil? || total.nil? || total.zero?
 
