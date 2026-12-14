@@ -24,14 +24,10 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
   end
 
   describe "#perf_capture_data" do
-    before do
-      capture.instance_variable_set(:@perf_target, host)
-    end
-
     it "calculates all host metrics" do
-      allow(capture).to(receive(:fetch_rrd_data).and_return([rrd_data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([rrd_data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
       timestamp = start_time.iso8601
 
       expect(values[timestamp]["cpu_usage_rate_average"]).to(eq(50.0))
@@ -45,30 +41,29 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
       vm_data = rrd_data.merge("mem" => 2_147_483_648)
 
       vm_capture = described_class.new(vm)
-      vm_capture.instance_variable_set(:@perf_target, vm)
-      allow(vm_capture).to(receive(:fetch_rrd_data).and_return([vm_data]))
+      allow(vm_capture).to(receive(:fetch_rrd_data).with(vm).and_return([vm_data]))
 
-      _counters, values = vm_capture.perf_capture_data(start_time, end_time)
+      _counters, values = vm_capture.perf_capture_data(vm, start_time, end_time)
 
       expect(values[start_time.iso8601]["mem_usage_absolute_average"]).to(eq(50.0))
     end
 
     it "empty RRD response" do
-      allow(capture).to(receive(:fetch_rrd_data).and_return([]))
-      expect(capture.perf_capture_data(start_time, end_time)).to(eq([described_class::COUNTERS, {}]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([]))
+      expect(capture.perf_capture_data(host, start_time, end_time)).to(eq([described_class::COUNTERS, {}]))
     end
 
     it "returns nil when RRD data is nil" do
-      allow(capture).to(receive(:fetch_rrd_data).and_return(nil))
-      expect(capture.perf_capture_data(start_time, end_time)).to(be_nil)
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return(nil))
+      expect(capture.perf_capture_data(host, start_time, end_time)).to(be_nil)
     end
 
     it "skips records that are not hashes" do
-      allow(capture).to(receive(:fetch_rrd_data).and_return(
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return(
                           ["invalid", nil, rrd_data]
                         ))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["cpu_usage_rate_average"]).to(eq(50.0))
     end
@@ -76,11 +71,11 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
     it "skips records with invalid timestamps" do
       invalid_record = rrd_data.merge("time" => "invalid")
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return(
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return(
                           [invalid_record, rrd_data]
                         ))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["cpu_usage_rate_average"]).to(eq(50.0))
     end
@@ -89,11 +84,11 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
       earlier = rrd_data.merge("time" => (start_time - 1.minute).to_i)
       later = rrd_data.merge("time" => (end_time + 1.minute).to_i)
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return(
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return(
                           [earlier, rrd_data, later]
                         ))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["cpu_usage_rate_average"]).to(eq(50.0))
     end
@@ -104,11 +99,11 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         "cpu"  => 0.75
       )
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return(
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return(
                           [rrd_data, second_record]
                         ))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["cpu_usage_rate_average"]).to(eq(50.0))
       expect(values[(start_time + 1.minute).iso8601]["cpu_usage_rate_average"]).to(eq(75.0))
@@ -120,9 +115,9 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         "memused" => nil
       )
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([incomplete_data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([incomplete_data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]).not_to(have_key("cpu_usage_rate_average"))
       expect(values[start_time.iso8601]).not_to(have_key("mem_usage_absolute_average"))
@@ -136,10 +131,10 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         "memused"   => "invalid"
       )
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([invalid_data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([invalid_data]))
 
       expect do
-        _counters, values = capture.perf_capture_data(start_time, end_time)
+        _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
         expect(values[start_time.iso8601]).not_to(have_key("cpu_usage_rate_average"))
         expect(values[start_time.iso8601]).not_to(have_key("mem_usage_absolute_average"))
@@ -153,9 +148,9 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         "diskwrite" => nil
       )
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["disk_usage_rate_average"]).to(eq(2.0))
     end
@@ -166,9 +161,9 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         "diskwrite" => nil
       )
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]).not_to(have_key("disk_usage_rate_average"))
     end
@@ -176,9 +171,9 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
     it "calculates network usage when only netin is available" do
       data = rrd_data.merge("netout" => nil)
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["net_usage_rate_average"]).to(eq(4.0))
     end
@@ -186,9 +181,9 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
     it "calculates network usage when only netout is available" do
       data = rrd_data.merge("netin" => nil)
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]["net_usage_rate_average"]).to(eq(2.0))
     end
@@ -199,27 +194,25 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         "netout" => nil
       )
 
-      allow(capture).to(receive(:fetch_rrd_data).and_return([data]))
+      allow(capture).to(receive(:fetch_rrd_data).with(host).and_return([data]))
 
-      _counters, values = capture.perf_capture_data(start_time, end_time)
+      _counters, values = capture.perf_capture_data(host, start_time, end_time)
 
       expect(values[start_time.iso8601]).not_to(have_key("net_usage_rate_average"))
     end
 
     it "raises an error for unsupported metric targets" do
-      capture.instance_variable_set(:@perf_target, Object.new)
-      allow(capture).to(receive(:fetch_rrd_data).and_return([rrd_data]))
+      target = Object.new
+      allow(capture).to(receive(:fetch_rrd_data).with(target).and_return([rrd_data]))
 
       expect do
-        capture.perf_capture_data(start_time, end_time)
+        capture.perf_capture_data(target, start_time, end_time)
       end.to(raise_error(ArgumentError, /Unsupported metrics target/))
     end
   end
 
   describe "#fetch_rrd_data" do
     it "requests RRD data for a host" do
-      capture.instance_variable_set(:@perf_target, host)
-
       connection = double("Connection")
 
       expect(host).to(receive(:with_provider_connection).and_yield(connection))
@@ -230,12 +223,11 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         {:timeframe => "hour", :cf => "AVERAGE"}
       ).and_return([]))
 
-      capture.fetch_rrd_data
+      capture.fetch_rrd_data(host)
     end
 
     it "requests RRD data for a VM" do
       vm_capture = described_class.new(vm)
-      vm_capture.instance_variable_set(:@perf_target, vm)
 
       connection = double("Connection")
 
@@ -247,7 +239,7 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
         {:timeframe => "hour", :cf => "AVERAGE"}
       ).and_return([]))
 
-      vm_capture.fetch_rrd_data
+      vm_capture.fetch_rrd_data(vm)
     end
   end
 
@@ -257,7 +249,7 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
     it "groups metrics by timestamp and capture target" do
       timestamp = start_time.iso8601
 
-      expect(collector).to(receive(:perf_capture_data).with(start_time, end_time)
+      expect(collector).to(receive(:perf_capture_data).with(host, start_time, end_time)
         .and_return([
                       described_class::COUNTERS,
                       {
@@ -277,11 +269,9 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
                                               "cpu_usage_rate_average"     => 50.0,
                                               "mem_usage_absolute_average" => 50.0
                                             ))
-
-      expect(collector.instance_variable_get(:@perf_target)).to(be_nil)
     end
 
-    it "clears the performance target when collection raises an error" do
+    it "raises an error when collection fails" do
       allow(collector).to(receive(:perf_capture_data).and_raise(
                             ArgumentError, "Invalid metrics"
                           ))
@@ -289,8 +279,6 @@ describe ManageIQ::Providers::Proxmox::InfraManager::MetricsCapture do
       expect do
         collector.perf_collect_metrics("realtime", start_time, end_time)
       end.to(raise_error(ArgumentError, "Invalid metrics"))
-
-      expect(collector.instance_variable_get(:@perf_target)).to(be_nil)
     end
   end
 end
