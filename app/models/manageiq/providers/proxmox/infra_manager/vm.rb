@@ -30,15 +30,14 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm < ManageIQ::Providers::Infr
 
   def raw_fetch_logs(options = {})
     lines = options.fetch(:lines, 200).to_i
-    cmd   = "journalctl -n #{lines} --no-pager 2>/dev/null || tail -n #{lines} /var/log/syslog /var/log/messages 2>/dev/null"
+    cmd   = "journalctl -n #{lines} --no-pager"
 
-    with_provider_connection do |client|
-      exec_res = client.post("#{vm_path}/agent/exec", :command => ["sh", "-c", cmd])
-      pid      = exec_res&.dig("data", "pid")
+    with_provider_connection do |connection|
+      exec_res = connection.request(:post, "#{vm_path}/agent/exec", {}, :command => cmd)
+      pid      = exec_res&.dig("pid")
       raise MiqException::Error, _("Failed to start guest agent command") unless pid
 
-      status_res = client.get("#{vm_path}/agent/exec-status", :pid => pid)
-      status     = status_res&.dig("data") || {}
+      status = connection.request(:get, "#{vm_path}/agent/exec-status", :pid => pid) || {}
       status["out-data"].presence || status["err-data"].to_s
     end
   end

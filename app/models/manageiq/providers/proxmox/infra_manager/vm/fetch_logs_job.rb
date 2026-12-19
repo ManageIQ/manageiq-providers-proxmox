@@ -24,13 +24,13 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm::FetchLogsJob < Job
     update!(:started_on => Time.now.utc, :message => "Starting QEMU Guest Agent log fetch")
 
     lines = options.fetch(:lines, 200).to_i
-    cmd   = "journalctl -n #{lines} --no-pager 2>/dev/null || tail -n #{lines} /var/log/syslog /var/log/messages 2>/dev/null"
+    cmd   = "journalctl -n #{lines} --no-pager"
 
-    exec_res = vm.with_provider_connection do |client|
-      client.post("#{vm.vm_path}/agent/exec", :command => ["sh", "-c", cmd])
+    exec_res = vm.with_provider_connection do |connection|
+      connection.request(:post, "#{vm.vm_path}/agent/exec", {}, :command => cmd)
     end
 
-    pid = exec_res&.dig("data", "pid")
+    pid = exec_res&.dig("pid")
     return signal(:abort, "Failed to start guest agent command", "error") unless pid
 
     context[:pid]      = pid
@@ -46,10 +46,9 @@ class ManageIQ::Providers::Proxmox::InfraManager::Vm::FetchLogsJob < Job
     vm = target_entity
     return signal(:abort, "VM not found", "error") unless vm
 
-    status_res = vm.with_provider_connection do |client|
-      client.get("#{vm.vm_path}/agent/exec-status", :pid => context[:pid])
-    end
-    status = status_res&.dig("data") || {}
+    status = vm.with_provider_connection do |connection|
+      connection.request(:get, "#{vm.vm_path}/agent/exec-status", :pid => context[:pid])
+    end || {}
 
     if status["exited"].to_i == 1
       output = status["out-data"].presence || status["err-data"].to_s
